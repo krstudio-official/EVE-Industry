@@ -30,7 +30,7 @@ details{margin:6px 0}summary{cursor:pointer;padding:4px 0}details table{margin-b
 </style></head><body>
 <h1>EVE 생산 트리 (RAW 문 소재 → Advanced → T2 Material → 컴포넌트 → T2 함선)</h1>
 
-<div class="box"><button id="login">EVE 로그인</button> <span class="mut">요청 권한: 블루프린트 + <label style="display:inline"><input type="checkbox" id="sc2" checked> 스킬·평판</label> <label style="display:inline"><input type="checkbox" id="sc3" checked> 자산(개인·회사)</label> <label style="display:inline"><input type="checkbox" id="sc4"> 건물 검색(앱에 스코프 등록 필요)</label></span> <span class="mut" id="auth">미로그인</span><div class="mut" id="fees"></div>
+<div class="box"><button id="login">EVE 로그인</button> <button id="logout" type="button" style="background:#666">로그아웃</button> <span class="mut">요청 권한: 블루프린트 + <label style="display:inline"><input type="checkbox" id="sc2" checked> 스킬·평판</label> <label style="display:inline"><input type="checkbox" id="sc3" checked> 자산(개인·회사)</label> <label style="display:inline"><input type="checkbox" id="sc4"> 건물 검색(앱에 스코프 등록 필요)</label></span> <span class="mut" id="auth">미로그인</span><div class="mut" id="fees"></div>
 <div class="g" style="margin-top:6px"><label>보유 재고 반영<select id="stk"><option value="0">사용 안 함</option><option value="char">개인 자산</option><option value="corp">회사 자산</option><option value="both">개인 + 회사</option></select></label>
 <label>보관 위치<select id="stloc"><option value="">전체 위치</option></select></label></div><div class="mut" id="stinfo">로그인(자산 권한 포함)하면 보유 재료를 불러옵니다. 재고는 아래 표(통합 생산 계획·구매 리스트)에서 필요량에서 빼서 계산합니다.</div>
 <details class="mut"><summary>요청 스코프 확인·수정 / 연결 테스트</summary>실제로 요청하는 스코프입니다. 오류가 나면 하나씩 지워서 어떤 것이 문제인지 찾으세요.<br><input id="scin" style="width:100%;box-sizing:border-box"><br><button id="login0" type="button" style="background:#666">스코프 없이 로그인 (Client ID·Callback 테스트)</button></details>
@@ -59,7 +59,8 @@ details{margin:6px 0}summary{cursor:pointer;padding:4px 0}details table{margin-b
 </div>
 <h2>단계별 기본값 (수정하면 해당 단계 노드 전체에 적용, 노드별 수정도 가능)</h2>
 <div style="overflow-x:auto"><table id="dt"></table></div>
-<p><button id="go">계산</button> <span class="mut" id="log"></span> <a href="#" id="clr" class="mut">레시피 캐시 지우기</a></p>
+<div class="mut">ME = 재료효율(블루프린트) · Role = Structure Role(건물 보너스) · Rigs = 리그 보너스 (모두 재료 절감 %)</div>
+<p><button id="go">계산</button> <button id="rp" type="button" style="background:#a33">생산 설정 초기화</button> <span class="mut" id="log"></span> <a href="#" id="clr" class="mut">레시피 캐시 지우기</a></p>
 <div id="sdeUp" class="mut" style="display:none">레시피 데이터를 자동으로 불러오지 못했습니다. 브라우저에서 https://sde.evetech.net/tranquility/latest/blueprints.jsonl 을 열어 파일로 저장한 뒤 선택하세요: <input type="file" id="sdeFile" accept=".json,.jsonl,.txt"></div></div>
 
 <div class="box" id="pfbox" style="display:none"><div id="pf"></div><div id="er" style="color:#c33"></div></div>
@@ -81,7 +82,7 @@ async function j(u,o){const r=await fetch(u,o);if(!r.ok)throw new Error(r.status
 const post=(p,b)=>j(ESI+p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 const S={man:{},fwm:null,errs:new Set(),fail:new Set(),rec:{},P:{},nm:{},owned:{},adj:null,idx:null,gs:{},sc:{},top:0,sde:null,src:''};let N=[],ROOT=null,J=0;
 const G={b:['Advanced 반응<br>(RAW 문 소재→Advanced)',0,0,2.4],a:['T2 Material 반응<br>(Advanced→T2 Material)',0,0,2.4],c:['T2 컴포넌트 제조',10,1,4.56],h:['T1 선체 제조(미네랄)',10,1,3.8],t:['T2 함선 조립',3,1,4.56]};
-$('dt').innerHTML='<tr><th></th><th>ME%</th><th>역할%</th><th>리그%</th><th>성계</th><th>건물 (종류 - 이름)</th><th>FW할인%</th><th>작업비 절감%</th><th>시설세%</th><th>지수·FW 상태</th></tr>'+Object.entries(G).map(([g,v])=>`<tr><td>${v[0]}</td>${['me','ro','ri'].map((f,i)=>`<td><input type="number" step="any" data-g="${g}" data-f="${f}" value="${v[i+1]}"></td>`).join('')}<td><input data-g="${g}" data-f="sy" placeholder="기본 성계" style="width:92px"></td><td><select data-g="${g}" data-f="fs" id="fs${g}" style="max-width:230px"><option value="">직접 입력</option></select></td><td><input type="number" min="0" max="100" step="0.1" data-g="${g}" data-f="fw" value="0" style="width:54px"></td><td><input type="number" step="0.01" placeholder="자동" data-g="${g}" data-f="cb" style="width:58px"></td><td><input type="number" step="0.01" placeholder="자동" data-g="${g}" data-f="tx" style="width:58px"></td><td id="gi${g}" class="mut" style="text-align:left;min-width:170px"></td></tr>`).join('');
+$('dt').innerHTML='<tr><th></th><th title="블루프린트 재료효율">ME</th><th title="Structure Role: 건물 보너스">Role</th><th title="리그 보너스">Rigs</th><th>성계</th><th>건물 (종류 - 이름)</th><th>FW할인%</th><th>작업비 절감%</th><th>시설세%</th><th>지수·FW 상태</th></tr>'+Object.entries(G).map(([g,v])=>`<tr><td>${v[0]}</td>${['me','ro','ri'].map((f,i)=>`<td><input type="number" step="any" data-g="${g}" data-f="${f}" value="${v[i+1]}"></td>`).join('')}<td><input data-g="${g}" data-f="sy" placeholder="기본 성계" style="width:92px"></td><td><select data-g="${g}" data-f="fs" id="fs${g}" style="max-width:230px"><option value="">직접 입력</option></select></td><td><input type="number" min="0" max="100" step="0.1" data-g="${g}" data-f="fw" value="0" style="width:54px"></td><td><input type="number" step="0.01" placeholder="자동" data-g="${g}" data-f="cb" style="width:58px"></td><td><input type="number" step="0.01" placeholder="자동" data-g="${g}" data-f="tx" style="width:58px"></td><td id="gi${g}" class="mut" style="text-align:left;min-width:170px"></td></tr>`).join('');
 const dv=(g,f)=>+document.querySelector(`[data-g=${g}][data-f=${f}]`).value||0;
 const FAC={500001:'칼다리',500002:'민마타',500003:'아마르',500004:'갈란테'};
 async function loadIdx(){if(S.idx)return;const m={};for(const x of await j(ESI+'/industry/systems/')){m[x.solar_system_id]={};for(const c of x.cost_indices)m[x.solar_system_id][c.activity]=c.cost_index}S.idx=m}
@@ -98,7 +99,7 @@ async function setGs(g){const nm=document.querySelector(`[data-g=${g}][data-f=sy
 const showGs=g=>{const el=$('gi'+g),x=S.gs[g];if(el&&x)el.textContent=x.txt+(x.fnote?' | '+x.fnote:'')};
 
 /* ---------- 건물(구조물): 목록 / 보너스 / 리그 ---------- */
-const FT={35825:[1,3],35826:[1,4],35827:[1,5]};
+const FT={35825:[1,3],35826:[1,4],35827:[1,5],35835:[0,0],35836:[0,0]};
 const RG={t:/Ship Manufacturing/i,h:/Ship Manufacturing/i,c:/Component Manufacturing/i,a:/React|Composite|Polymer|Biochem|Hybrid/i,b:/React|Composite|Polymer|Biochem|Hybrid/i};
 const esc=x=>String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;');
 Object.assign(S,{fl:{},an:{},ri:{},sec:{},rigs:{}});
@@ -114,7 +115,8 @@ async function facList(sid,sname){if(S.fl[sid])return S.fl[sid];
   try{for(const r of await post('/universe/names/',tn))S.nm[r.id]=r.name}catch(e){}
   out.forEach(f=>{f.label=`${S.nm[f.type]||'건물'} - ${f.name||'이름 미확인 ('+f.id+')'}`});out.sort((x,y)=>x.label.localeCompare(y.label));return S.fl[sid]=out}
 async function fillFac(g,sid,sname){const el=$('fs'+g);if(!el)return;let L=[];try{L=await facList(sid,sname)}catch(e){}
-  el.innerHTML='<option value="">직접 입력</option>'+L.map(f=>`<option value="${f.id}">${esc(f.label)}</option>`).join('')}
+  el.innerHTML='<option value="">직접 입력</option>'+L.map(f=>`<option value="${f.id}">${esc(f.label)}</option>`).join('');
+  if(S.pendFs&&S.pendFs[g]&&L.some(f=>String(f.id)===S.pendFs[g])){el.value=S.pendFs[g];delete S.pendFs[g];await applyFac(g,el.value)}}
 async function rigInfo(t){if(S.ri[t])return S.ri[t];const d=await j(`${ESI}/universe/types/${t}/`),da=d.dogma_attributes||[];
   await pool(da.map(a=>a.attribute_id).filter(i=>S.an[i]===undefined),async i=>{try{S.an[i]=(await j(`${ESI}/dogma/attributes/${i}/`)).name||''}catch(e){S.an[i]=''}},6);
   const val=re=>{const a=da.find(x=>re.test(S.an[x.attribute_id]||''));return a?a.value:0};
@@ -123,7 +125,7 @@ function setGrp(g,f,v){v=+(+v).toFixed(3);const el=document.querySelector(`[data
 async function applyFac(g,fid){const x=S.gs[g];if(!x)return;
   if(!fid){delete x.cb;delete x.tx;x.fnote='';return showGs(g)}
   const f=(S.fl[x.sid]||[]).find(z=>String(z.id)===String(fid));if(!f)return;
-  const known=FT[f.type],b=known||[0,0],rigs=S.rigs[f.id]||[];
+  const tnm=S.nm[f.type]||'',known=FT[f.type]||(/Raitaru/i.test(tnm)?[1,3]:/Azbel/i.test(tnm)?[1,4]:/Sotiyo/i.test(tnm)?[1,5]:(/Athanor|Tatara/i.test(tnm)||f.id<1e10)?[0,0]:null),b=known||[0,0],rigs=S.rigs[f.id]||[];
   if(S.sec[x.sid]===undefined)try{S.sec[x.sid]=(await j(`${ESI}/universe/systems/${x.sid}/`)).security_status}catch(e){S.sec[x.sid]=0.5}
   const sec=S.sec[x.sid];let mm=1,cc=1,used=0;
   for(const t of rigs)try{const r=await rigInfo(t);if(!RG[g].test(r.name))continue;const k=sec>=0.45?r.hi:sec>0?r.lo:r.nu;mm*=1-Math.abs(r.mat)*k/100;cc*=1-Math.abs(r.cost)*k/100;used++}catch(e){}
@@ -131,7 +133,7 @@ async function applyFac(g,fid){const x=S.gs[g];if(!x)return;
   if(known)setGrp(g,'ro',b[0]);if(used)setGrp(g,'ri',rm);
   if(known||used)x.cb=100*(1-(1-b[1]/100)*(1-rc/100));else delete x.cb;
   if(f.tax!==undefined)x.tx=f.tax<=1?f.tax*100:f.tax;else delete x.tx;
-  x.fnote=`건물 반영: 재료 역할 ${b[0]}%${known?'':'(종류 미등록·직접 입력)'} · 리그 ${used?rm.toFixed(2)+'% ('+used+'개 인식, 보안 '+sec.toFixed(1)+')':'정보 없음·직접 입력'} · 작업비 절감 ${x.cb!==undefined?x.cb.toFixed(2)+'%':'전역값'} · 시설세 ${x.tx!==undefined?x.tx.toFixed(2)+'%':'전역값'}`;showGs(g)}
+  x.fnote=`건물 반영: Role ${b[0]}%${known?'':'(종류 미등록·직접 입력)'} · Rigs ${used?rm.toFixed(2)+'% ('+used+'개 인식, 보안 '+sec.toFixed(1)+')':'정보 없음·직접 입력'} · 작업비 절감 ${x.cb!==undefined?x.cb.toFixed(2)+'%':'전역값'} · 시설세 ${x.tx!==undefined?x.tx.toFixed(2)+'%':'전역값'}`;showGs(g)}
 $('dt').addEventListener('input',e=>{const d=e.target.dataset;if(!d.g||d.f==='sy'||d.f==='fs')return;
   if(d.f==='cb'||d.f==='tx'){(S.man[d.g]=S.man[d.g]||{})[d.f]=e.target.value===''?undefined:+e.target.value;return refresh()}
   if(d.f==='fw'){if(S.gs[d.g])S.gs[d.g].fw=+e.target.value||0;return refresh()}
@@ -180,6 +182,7 @@ async function buildLocs(){const cnt={};S.assets.forEach(a=>{cnt[a.loc]=(cnt[a.l
   const st=ids.filter(i=>+i<1e10);try{for(let i=0;i<st.length;i+=1000)for(const r of await post('/universe/names/',st.slice(i,i+1000).map(Number)))nm[r.id]=r.name}catch(e){}
   await pool(ids.filter(i=>+i>=1e10),async i=>{try{nm[i]=(await j(`${ESI}/universe/structures/${i}/`,{headers:{Authorization:'Bearer '+S.tok.t}})).name}catch(e){}},4);
   $('stloc').innerHTML='<option value="">전체 위치</option>'+ids.sort((a,b)=>cnt[b].size-cnt[a].size).map(i=>`<option value="${i}">${(nm[i]||'위치 '+i).replace(/</g,'&lt;')} (${cnt[i].size}종)</option>`).join('');
+  if(S.pendLoc&&[...$('stloc').options].some(x=>x.value===S.pendLoc))$('stloc').value=S.pendLoc;
   $('stinfo').textContent=`보유 자산 ${S.assets.length}건 · ${ids.length}곳 불러옴. 위에서 "보유 재고 반영"을 선택하세요. (ESI 자산은 최대 1시간 캐시)`}
 function stock(){const m={};if(!S.assets||$('stk').value==='0')return m;const sr=$('stk').value,lc=$('stloc').value;
   for(const a of S.assets){if(sr==='char'&&a.src!=='c'||sr==='corp'&&a.src!=='o')continue;if(lc&&String(a.loc)!==lc)continue;m[a.t]=(m[a.t]||0)+a.q}return m}
@@ -191,11 +194,16 @@ async function finishLogin(){const q=new URLSearchParams(location.search);if(q.g
       body:new URLSearchParams({grant_type:'authorization_code',code:q.get('code'),client_id:cid(),redirect_uri:sessionStorage.getItem('ru')||redirect,code_verifier:sessionStorage.getItem('ver')})});
     const p=JSON.parse(atob(t.access_token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/'))),id=p.sub.split(':')[2];
     if(!sessionStorage.getItem('sc')){$('auth').textContent=`토큰 발급 성공(${p.name}) — Client ID와 Callback URL은 정상입니다. 스코프를 하나씩 추가해 보세요.`;return}
-    $('auth').textContent=`로그인됨: ${p.name} — 블루프린트 불러오는 중…`;let pg=1,pages=1;
-    while(pg<=pages){const r=await fetch(`${ESI}/characters/${id}/blueprints/?page=${pg}`,{headers:{Authorization:'Bearer '+t.access_token}});
-      pages=+r.headers.get('x-pages')||1;for(const b of await r.json())S.owned[b.type_id]=Math.max(S.owned[b.type_id]??-1,b.material_efficiency);pg++}
-    S.tok={t:t.access_token,id};await loadChar(t.access_token,id);await loadAssets();
-    $('auth').textContent=`로그인됨: ${p.name} · 블루프린트 ${Object.keys(S.owned).length}종 (토큰 약 20분)`}catch(e){$('auth').textContent='로그인 실패: '+e.message}}
+    saveTok(t,p,id);await afterLogin(t.access_token,id,p.name)}catch(e){$('auth').textContent='로그인 실패: '+e.message}}
+async function afterLogin(at,id,name){S.tok={t:at,id};$('auth').textContent=`로그인됨: ${name} — 불러오는 중…`;
+  try{let pg=1,pages=1;while(pg<=pages){const r=await fetch(`${ESI}/characters/${id}/blueprints/?page=${pg}`,{headers:{Authorization:'Bearer '+at}});if(!r.ok)throw new Error(r.status);
+    pages=+r.headers.get('x-pages')||1;for(const b of await r.json())S.owned[b.type_id]=Math.max(S.owned[b.type_id]??-1,b.material_efficiency);pg++}}catch(e){S.errs.add('블루프린트 조회 실패: '+e.message)}
+  await loadChar(at,id);await loadAssets();$('auth').textContent=`로그인됨: ${name} · 블루프린트 ${Object.keys(S.owned).length}종 (새로고침해도 유지)`}
+function saveTok(t,p,id){try{localStorage.setItem('tok',JSON.stringify({rt:t.refresh_token,at:t.access_token,exp:Date.now()+(t.expires_in||1199)*1000-60000,id,name:p.name}))}catch(e){}}
+async function autoLogin(){let o;try{o=JSON.parse(localStorage.getItem('tok')||'null')}catch(e){}if(!o||(!o.rt&&Date.now()>=o.exp))return;
+  try{if(Date.now()>=o.exp){const t=await j('https://login.eveonline.com/v2/oauth/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({grant_type:'refresh_token',refresh_token:o.rt,client_id:cid()})});
+      o.at=t.access_token;o.exp=Date.now()+(t.expires_in||1199)*1000-60000;if(t.refresh_token)o.rt=t.refresh_token;localStorage.setItem('tok',JSON.stringify(o))}
+    await afterLogin(o.at,o.id,o.name)}catch(e){$('auth').textContent='저장된 로그인을 갱신하지 못했습니다 — 다시 로그인하세요 ('+e.message+')'}}
 
 /* ---------- 이름 → ID ---------- */
 async function resolve(v,kind){
@@ -262,7 +270,7 @@ function reg(n){n.i=N.push(n)-1;
   n.mode=n.top?'make':'buy'}
 async function expandMany(ns){ns=ns.filter(n=>n.rec&&!n.kids);if(!ns.length)return;
   const ks=await Promise.all(ns.map(n=>{const r2=n.rd+(n.rec.act==='11'?1:0);return Promise.all(n.rec.mats.map(m=>build(m.id,m.name,m.q,r2)))}));
-  const all=ks.flat();await names(all);await prices(all.map(x=>x.id));ns.forEach((n,i)=>{n.kids=ks[i];ks[i].forEach(k=>{k.dep=(n.dep||0)+1;reg(k)})})}
+  const all=ks.flat();await names(all);await prices(all.map(x=>x.id));ns.forEach((n,i)=>{n.kids=ks[i];ks[i].forEach(k=>{k.dep=(n.dep||0)+1;k.path=n.path+'/'+k.id;reg(k)})})}
 const expand=n=>expandMany([n]);
 function draw(){$('tree').innerHTML=html(ROOT);N.forEach(n=>{const m=$('m'+n.i);if(m)m.value=n.mode})}
 $('ea').onclick=async()=>{if(!ROOT)return;log('전체 전개 중…');
@@ -297,7 +305,7 @@ function refresh(){if(!ROOT||!ROOT.kids)return;const side=$('side').value,out={}
   <tr><td>재료 매수가로 구매<br><span class="mut">비용 ${fmt(pl.buy.cost)} (작업비 ${fmt(pl.buy.job)})</span></td>${cell(pl.buy.cost,rs,1)}${cell(pl.buy.cost,rb,0)}</tr></table>
   <p class="mut">통합 기준: 겹치는 품목을 합쳐서 한 번에 생산한 비용 · 트리 블록(최종품 1회 작업 분) 비용 ${fmt(out.sell.c)} / ${fmt(out.buy.c)} · 수량 ${fmt(q)} · 순이익 = 매출 − 판매세 ${tx}% − 브로커비 ${bk}%(매도 주문 등록 시만) − 비용${P.sell||P.buy?'':' · ⚠ 제품 Jita 주문 없음'} · 레시피 소스: ${S.src}</p>`;
   drawPlan(pl[side]);
-  $('er').innerHTML=[...S.errs].slice(0,4).map(e=>'⚠ '+e).join('<br>')}
+  $('er').innerHTML=[...S.errs].slice(0,4).map(e=>'⚠ '+e).join('<br>');sv()}
 
 /* ---------- 통합 생산 계획 ---------- */
 function plan(sd){
@@ -337,7 +345,7 @@ const buyOnly=n=>/Fuel Block|^R\.A\.M\./i.test(n.name||'');
 $('ef').onclick=()=>{if(!ROOT)return;N.forEach(n=>{if(!n.top&&buyOnly(n))n.mode='buy'});draw();refresh()};
 
 /* ---------- 블록 UI ---------- */
-function html(n){const e=n.rec,L={me:'ME',ro:'역할',ri:'리그'},cl=n.top?'t':!e?'l':e.act==='11'?(n.g==='b'?'rb':'r'):'',tag={a:'T2 Material',b:'Advanced'}[n.g]||'',bad=S.fail.has(n.id);
+function html(n){const e=n.rec,L={me:'ME',ro:'Role',ri:'Rigs'},cl=n.top?'t':!e?'l':e.act==='11'?(n.g==='b'?'rb':'r'):'',tag={a:'T2 Material',b:'Advanced'}[n.g]||'',bad=S.fail.has(n.id);
   return `<div class="bi"><div class="bn ${cl}" id="b${n.i}"><b class="nm" data-t="${n.i}">${n.kids&&n.kids.length?(n.col?'▸ ':'▾ '):''}${n.name||n.id}</b>
   <div class="row"><span>×<i id="q${n.i}"></i> <span class="mut">${tag}</span></span><b id="c${n.i}"></b></div>
   ${e&&!n.top?`<select data-i="${n.i}" data-k="mode" id="m${n.i}"><option value="buy">구매</option><option value="make">제작</option></select>`:`<span class="mut">${e?'최종 제작':bad?'⚠ 레시피 조회 실패':'구매'}</span>`}
@@ -365,9 +373,9 @@ async function run(){try{
   if(!S.adj){log('조정가 로딩…');S.adj={};for(const p of await j(ESI+'/markets/prices/'))S.adj[p.type_id]=p.adjusted_price||0}
   if(!S.idx){log('비용 지수 로딩…');S.idx={};for(const s of await j(ESI+'/industry/systems/')){S.idx[s.solar_system_id]={};for(const c of s.cost_indices)S.idx[s.solar_system_id][c.activity]=c.cost_index}}
   for(const g in G)await setGs(g);
-  S.top=it.id;log('레시피 확인 중…');ROOT=await build(it.id,it.name,1,0);ROOT.top=true;ROOT.q0=+$('qty').value||1;
+  S.top=it.id;log('레시피 확인 중…');ROOT=await build(it.id,it.name,1,0);ROOT.top=true;ROOT.path=String(it.id);ROOT.q0=+$('qty').value||1;
   if(!ROOT.rec){ROOT=null;return log('이 품목의 제작 레시피를 찾지 못했습니다.')}
-  reg(ROOT);log('하위 품목·가격 조회 중…');await prices([ROOT.id]);await expand(ROOT);
+  reg(ROOT);log('하위 품목·가격 조회 중…');await prices([ROOT.id]);await expand(ROOT);await restoreTree();
   if(S.fail.size)S.errs.add(`레시피 조회 실패 ${S.fail.size}건 — 해당 품목은 구매로 처리됨. 다시 계산하면 실패분만 재시도합니다.`);
   draw();$('pfbox').style.display='block';$('shop').style.display='block';refresh();log('완료')}catch(e){log('오류: '+e.message)}}
 function applyMe(){for(const n of N)if(n.rec){const o=$('useBp').value==='1'?S.owned[n.rec.bp]:undefined;n.me=o!==undefined?o:dv(n.g,'me');const el=$('i'+n.i+'me');if(el)el.value=n.me}}
@@ -381,6 +389,37 @@ const fold=d=>{if(!ROOT)return;N.forEach(n=>{n.col=n.kids&&n.kids.length?(n.dep|
 $('f1').onclick=()=>fold(1);$('f2').onclick=()=>fold(2);$('f3').onclick=()=>fold(3);$('fa').onclick=()=>fold(99);
 $('th').onclick=()=>{const t=$('tree'),h=t.style.display==='none';t.style.display=h?'':'none';$('th').textContent=h?'나무 숨기기':'나무 보이기'};
 $('cmpb').onclick=()=>{$('tree').classList.toggle('cmp')};
-$('go').onclick=run;finishLogin();
-(async()=>{try{for(const g in G)await setGs(g)}catch(e){}})();
+/* ---------- 저장 / 복원 / 생산 설정 초기화 ---------- */
+const KEY='eveprod1',SAVE_IDS=['item','qty','sys','side','rev','stax','stb','brk','jobOn','bpc','rnd','useBp','mc','mt','rc','rt','stk','stloc','sc2','sc3','sc4'];
+const DEF={};SAVE_IDS.forEach(i=>{const e=$(i);if(e)DEF[i]=e.type==='checkbox'?e.checked:e.value});
+Object.assign(S,{saved:{},pendFs:{},pendLoc:''});
+const qs=(g,f)=>document.querySelector(`[data-g=${g}][data-f=${f}]`);
+function saveState(){try{const o=Object.assign({},S.saved);o.v={};SAVE_IDS.forEach(i=>{const e=$(i);if(e)o.v[i]=e.type==='checkbox'?e.checked:e.value});
+  o.g={};document.querySelectorAll('[data-g]').forEach(e=>{o.g[e.dataset.g+':'+e.dataset.f]=e.value});o.man=S.man;o.ran=ROOT?true:!!S.saved.ran;o.trees=Object.assign({},S.saved.trees);
+  if(ROOT){const nv={};N.forEach(n=>{if(n.rec&&n.g&&n.path&&(n.me!==dv(n.g,'me')||n.ro!==dv(n.g,'ro')||n.ri!==dv(n.g,'ri')))nv[n.path]=[n.me,n.ro,n.ri]});
+    o.trees[ROOT.id]={modes:N.filter(n=>!n.top&&n.mode==='make'&&n.path).map(n=>n.path),nv}}
+  S.saved=o;localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}}
+let svT;const sv=()=>{clearTimeout(svT);svT=setTimeout(saveState,500)};
+function restoreState(){let o;try{o=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}if(!o)return;S.saved=o;
+  for(const i in o.v||{}){const e=$(i);if(!e)continue;if(e.type==='checkbox')e.checked=!!o.v[i];else if(i==='stloc')S.pendLoc=o.v[i];else e.value=o.v[i]}
+  for(const k in o.g||{}){const [g,f]=k.split(':'),e=qs(g,f);if(!e)continue;if(f==='fs')S.pendFs[g]=o.g[k];else e.value=o.g[k]}
+  if(o.man)S.man=o.man;syncSc()}
+async function restoreTree(){const t=(S.saved.trees||{})[ROOT.id];if(!t)return;const want=new Set(t.modes||[]);
+  let lvl=ROOT.kids.filter(k=>k.rec&&want.has(k.path));
+  while(lvl.length){await expandMany(lvl);lvl.forEach(n=>{n.mode='make'});lvl=lvl.flatMap(n=>n.kids||[]).filter(k=>k.rec&&want.has(k.path))}
+  const nv=t.nv||{};N.forEach(n=>{const v=nv[n.path];if(v&&n.rec){n.me=v[0];n.ro=v[1];n.ri=v[2]}})}
+function resetProd(){if(!confirm('생산 설정(단계별 ME·Role·Rigs·성계·건물·FW·작업비, 생산방식)을 초기화할까요?\n품목·판매 설정·로그인은 그대로 유지됩니다.'))return;
+  for(const g in G){[['me',G[g][1]],['ro',G[g][2]],['ri',G[g][3]],['sy',''],['fs',''],['fw',0],['cb',''],['tx','']].forEach(([f,v])=>{const e=qs(g,f);if(e)e.value=v});
+    const x=S.gs[g];if(x){delete x.cb;delete x.tx;x.fnote='';x.fw=0}}
+  S.man={};S.pendFs={};['mc','mt','rc','rt','bpc','rnd','jobOn'].forEach(i=>{$(i).value=DEF[i]});
+  N.forEach(n=>{if(n.rec&&n.g){const o=$('useBp').value==='1'?S.owned[n.rec.bp]:undefined;n.me=o!==undefined?o:dv(n.g,'me');n.ro=dv(n.g,'ro');n.ri=dv(n.g,'ri')}if(!n.top)n.mode='buy';n.col=false});
+  if(S.saved.trees&&ROOT)delete S.saved.trees[ROOT.id];
+  (async()=>{for(const g in G)await setGs(g);if(ROOT&&ROOT.kids){draw();refresh()}saveState()})()}
+$('go').onclick=run;$('rp').onclick=resetProd;
+$('logout').onclick=()=>{localStorage.removeItem('tok');location.reload()};
+restoreState();
+document.addEventListener('input',sv);document.addEventListener('change',sv);addEventListener('beforeunload',saveState);
+(async()=>{try{if(/[?&](code|error)=/.test(location.search))await finishLogin();else await autoLogin()}catch(e){}
+  try{for(const g in G)await setGs(g)}catch(e){}
+  if(S.saved.ran)run()})();
 </script></body></html>
