@@ -60,7 +60,7 @@ details{margin:6px 0}summary{cursor:pointer;padding:4px 0}details table{margin-b
 <h2>단계별 기본값 (수정하면 해당 단계 노드 전체에 적용, 노드별 수정도 가능)</h2>
 <div style="overflow-x:auto"><table id="dt"></table></div>
 <div class="mut">ME = 재료효율(블루프린트) · Role = Structure Role(건물 보너스) · Rigs = 리그 보너스 (모두 재료 절감 %)</div>
-<p><button id="go">계산</button> <button id="rp" type="button" style="background:#a33">생산 설정 초기화</button> <span class="mut" id="log"></span> <a href="#" id="clr" class="mut">레시피 캐시 지우기</a></p>
+<p><button id="go">계산</button> <button id="rp" type="button" style="background:#a33">입력 초기화</button> <span class="mut" id="log"></span> <a href="#" id="clr" class="mut">레시피 캐시 지우기</a></p>
 <div id="sdeUp" class="mut" style="display:none">레시피 데이터를 자동으로 불러오지 못했습니다. 브라우저에서 https://sde.evetech.net/tranquility/latest/blueprints.jsonl 을 열어 파일로 저장한 뒤 선택하세요: <input type="file" id="sdeFile" accept=".json,.jsonl,.txt"></div></div>
 
 <div class="box" id="pfbox" style="display:none"><div id="pf"></div><div id="er" style="color:#c33"></div></div>
@@ -408,13 +408,13 @@ async function restoreTree(){const t=(S.saved.trees||{})[ROOT.id];if(!t)return;c
   let lvl=ROOT.kids.filter(k=>k.rec&&want.has(k.path));
   while(lvl.length){await expandMany(lvl);lvl.forEach(n=>{n.mode='make'});lvl=lvl.flatMap(n=>n.kids||[]).filter(k=>k.rec&&want.has(k.path))}
   const nv=t.nv||{};N.forEach(n=>{const v=nv[n.path];if(v&&n.rec){n.me=v[0];n.ro=v[1];n.ri=v[2]}})}
-function resetProd(){if(!confirm('생산 설정(단계별 ME·Role·Rigs·성계·건물·FW·작업비, 생산방식)을 초기화할까요?\n품목·판매 설정·로그인은 그대로 유지됩니다.'))return;
+function resetProd(){if(!confirm('계산 전 입력(품목·수량·성계, 단계별 ME·Role·Rigs·성계·건물·FW·작업비, 작업 설정)과 생산방식을 모두 초기화하고 결과 화면을 비웁니다.\n판매세·브로커비·재고 설정과 ESI 로그인은 유지됩니다.'))return;
+  ['item','qty','sys','mc','mt','rc','rt','bpc','rnd','jobOn','useBp'].forEach(i=>{$(i).value=DEF[i]});
   for(const g in G){[['me',G[g][1]],['ro',G[g][2]],['ri',G[g][3]],['sy',''],['fs',''],['fw',0],['cb',''],['tx','']].forEach(([f,v])=>{const e=qs(g,f);if(e)e.value=v});
     const x=S.gs[g];if(x){delete x.cb;delete x.tx;x.fnote='';x.fw=0}}
-  S.man={};S.pendFs={};['mc','mt','rc','rt','bpc','rnd','jobOn'].forEach(i=>{$(i).value=DEF[i]});
-  N.forEach(n=>{if(n.rec&&n.g){const o=$('useBp').value==='1'?S.owned[n.rec.bp]:undefined;n.me=o!==undefined?o:dv(n.g,'me');n.ro=dv(n.g,'ro');n.ri=dv(n.g,'ri')}if(!n.top)n.mode='buy';n.col=false});
-  if(S.saved.trees&&ROOT)delete S.saved.trees[ROOT.id];
-  (async()=>{for(const g in G)await setGs(g);if(ROOT&&ROOT.kids){draw();refresh()}saveState()})()}
+  S.man={};S.pendFs={};S.saved.trees={};S.saved.ran=false;S.errs.clear();
+  ROOT=null;N=[];$('tree').innerHTML='';$('plan').innerHTML='';$('cs').innerHTML='';$('pf').innerHTML='';$('pfbox').style.display='none';$('shop').style.display='none';log('초기화됨');
+  (async()=>{for(const g in G)await setGs(g);saveState()})()}
 $('go').onclick=run;$('rp').onclick=resetProd;
 $('logout').onclick=()=>{localStorage.removeItem('tok');location.reload()};
 restoreState();
