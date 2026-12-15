@@ -41,7 +41,7 @@ details{margin:6px 0}summary{cursor:pointer;padding:4px 0}details table{margin-b
 
 <div class="box" id="cfg"><h2>기본 설정 <span class="mut">(수량·세율·작업비·ME 등은 바꾸면 바로 반영, 품목은 계산 버튼)</span></h2>
 <div class="g">
-<label style="position:relative">생산 품목 (이름 일부만 입력하면 목록)<input id="item" value="" placeholder="예: Lachesis" autocomplete="off"><span class="mut" id="acst"></span><span style="display:flex;gap:4px"><select id="acT"><option value="">전체 등급</option><option>T1</option><option>T2</option><option>T3</option><option>팩션</option><option>스토리라인</option><option>오피서</option><option>데드스페이스</option><option>어비설</option></select><select id="acK"><option value="">전체 종류</option><option>함선</option><option>캐피탈</option><option>슈퍼캐피탈</option><option>모듈</option><option>리그</option><option>스트럭처</option><option>스트럭처 모듈</option><option>스트럭처 리그</option><option>드론</option><option>파이터</option><option>탄약</option><option>서브시스템</option></select></span></label>
+<label style="position:relative">생산 품목 — 이름·등급·종류 일부 입력 (예: t2 dread, 팩션 hurricane)<input id="item" value="" placeholder="예: Lachesis" autocomplete="off"><span class="mut" id="acst"></span><span class="mut" id="acrec"></span></label>
 <label>수량(개)<input id="qty" type="number" value="" min="1" placeholder="수량"></label>
 <label>기본 성계(영문명/ID)<input id="sys" value="" placeholder="예: Isanamo"></label>
 <label>노드 표시 가격<select id="side"><option value="sell">재료 매도가</option><option value="buy">재료 매수가</option></select></label>
@@ -408,8 +408,9 @@ const MG={1:'T1',2:'T2',3:'스토리라인',4:'팩션',5:'오피서',6:'데드�
 function classify(n,x,mt){let tech=mt&&MG[mt[0]];if(!tech)tech=(x&&x.t)?'T2':(!S.meta&&/\b(Navy|Fleet|Tribal) Issue\b|\bPolice\b/i.test(n))?'팩션':'T1';
   let kind='';const gi=mt&&S.meta&&S.meta.gr[mt[1]];
   if(gi){const[c,g]=gi;kind=c===6?(/^(Titan|Supercarrier)$/i.test(g)?'슈퍼캐피탈':/^(Dreadnought|Carrier|Force Auxiliary|Capital Industrial Ship|Lancer Dreadnought)$/i.test(g)?'캐피탈':'함선'):c===7?(/rig/i.test(g)?'리그':'모듈'):c===66?(/rig/i.test(g)?'스트럭처 리그':'스트럭처 모듈'):c===65?'스트럭처':c===8?'탄약':c===18?'드론':c===87?'파이터':c===32?'서브시스템':g}
-  return{tech,kind}}
-function buildList(){S.nlist=S.names.map(([id,n])=>({id,n,l:n.toLowerCase(),...classify(n,S.sde[id],S.meta&&S.meta.d[id])}));S.byName={};S.nlist.forEach(x=>S.byName[x.l]={id:x.id,n:x.n})}
+  return{tech,kind,grp:gi?gi[1]:''}}
+const TA={'T1':'t1 tech1','T2':'t2 tech2','T3':'t3 tech3','팩션':'faction','스토리라인':'storyline','오피서':'officer','데드스페이스':'deadspace','어비설':'abyssal'},KA={'함선':'ship','캐피탈':'capital','슈퍼캐피탈':'supercapital super capital','모듈':'module','리그':'rig','스트럭처':'structure upwell','스트럭처 모듈':'structure module','스트럭처 리그':'structure rig','드론':'drone','파이터':'fighter','탄약':'charge ammo ammunition','서브시스템':'subsystem'};
+function buildList(){S.nlist=S.names.map(([id,n])=>{const c=classify(n,S.sde[id],S.meta&&S.meta.d[id]),l=n.toLowerCase();return{id,n,l,...c,s:[l,c.tech.toLowerCase(),TA[c.tech]||'',c.kind,KA[c.kind]||'',(c.grp||'').toLowerCase()].join(' ')}});S.byName={};S.nlist.forEach(x=>S.byName[x.l]={id:x.id,n:x.n})}
 async function loadMeta(){const st=$('acst'),base=`자동완성 ${S.nlist.length}개`;
   try{const need=new Set(Object.keys(S.sde).map(Number)),d={},gids=new Set();st.textContent=base+' · 분류 정보 받는 중… (최초 1회, 용량이 커서 오래 걸릴 수 있음)';
     await streamJsonl(SDE_BASE+'types.jsonl',r=>{const id=r._key??r.typeID;if(need.has(id)){d[id]=[r.metaGroupID||0,r.groupID||0];gids.add(r.groupID)}});
@@ -436,8 +437,8 @@ function makeAC(inp,getItems,tag){const box=document.createElement('div');box.cl
   const place=()=>{const r=inp.getBoundingClientRect();box.style.minWidth=Math.max(r.width,240)+'px';box.style.left=Math.max(4,Math.min(r.left,innerWidth-Math.max(r.width,240)-8))+'px';box.style.top=(r.bottom+2)+'px';box.style.maxHeight=Math.max(140,innerHeight-r.bottom-16)+'px'};
   const show=()=>{const q=inp.value.trim().toLowerCase();if(!q||/^\d+$/.test(q)){box.style.display='none';return}const items=getItems();place();
     if(!items){box.innerHTML='<div class="mut" style="cursor:default">목록 준비 중…</div>';box.style.display='block';return}
-    res=items.filter(x=>x.l.includes(q)).sort((a,b)=>(b.l.startsWith(q)-a.l.startsWith(q))||a.l.length-b.l.length||(a.l<b.l?-1:1));idx=-1;const tot=res.length;
-    box.innerHTML=res.slice(0,300).map((x,i)=>`<div data-i="${i}">${hl(x.n,q)}${tag&&tag(x)?` <span class="mut">${tag(x)}</span>`:''}</div>`).join('')+(tot>300?`<div class="mut" style="cursor:default">… 외 ${tot-300}개 — 더 입력해 좁히세요</div>`:'')||'<div class="mut" style="cursor:default">일치하는 항목 없음</div>';
+    const toks=q.split(/\s+/).filter(Boolean);res=items.filter(x=>{const h=x.s||x.l;return toks.every(t=>h.includes(t))}).sort((a,b)=>(b.l.startsWith(toks[0])-a.l.startsWith(toks[0]))||a.l.length-b.l.length||(a.l<b.l?-1:1));idx=-1;const tot=res.length;
+    box.innerHTML=res.slice(0,300).map((x,i)=>`<div data-i="${i}">${hl(x.n,toks.find(t=>x.l.includes(t))||q)}${tag&&tag(x)?` <span class="mut">${tag(x)}</span>`:''}</div>`).join('')+(tot>300?`<div class="mut" style="cursor:default">… 외 ${tot-300}개 — 더 입력해 좁히세요</div>`:'')||'<div class="mut" style="cursor:default">일치하는 항목 없음</div>';
     box.style.display='block'};
   const pick=i=>{inp.value=res[i].n;box.style.display='none';skip=true;inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))};
   box.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i]');if(!d)return;e.preventDefault();pick(+d.dataset.i)});
@@ -450,12 +451,12 @@ function makeAC(inp,getItems,tag){const box=document.createElement('div');box.cl
   addEventListener('scroll',e=>{if(!box.contains(e.target))box.style.display='none'},true);
   return{show}}
 const KG={'함선':['함선','캐피탈','슈퍼캐피탈']};
-const acItem=makeAC($('item'),()=>{if(!S.nlist)return null;const t=$('acT').value,k=$('acK').value;return S.nlist.filter(x=>(!t||x.tech===t)&&(!k||(KG[k]||[k]).includes(x.kind)))},x=>[x.tech,x.kind].filter(Boolean).join(' · '));
-$('acT').onchange=$('acK').onchange=()=>acItem.show();
+const acItem=makeAC($('item'),()=>S.nlist||null,x=>[x.tech,x.kind].filter(Boolean).join(' · '));
+$('item').addEventListener('input',()=>{const h=S.byName&&S.byName[$('item').value.trim().toLowerCase()],x=h&&S.nlist.find(y=>y.id===h.id);$('acrec').textContent=x?`인식됨: ${x.n} — ${[x.tech,x.kind].filter(Boolean).join(' · ')}`:''});
 makeAC($('sys'),()=>S.syslist||null);document.querySelectorAll('[data-f=sy]').forEach(e=>makeAC(e,()=>S.syslist||null));
 
 /* ---------- 저장 / 복원 / 생산 설정 초기화 ---------- */
-const KEY='eveprod1',SAVE_IDS=['item','qty','sys','side','rev','stax','stb','brk','jobOn','bpc','rnd','useBp','mc','mt','rc','rt','stk','stloc','sc2','sc3','sc4','acT','acK'];
+const KEY='eveprod1',SAVE_IDS=['item','qty','sys','side','rev','stax','stb','brk','jobOn','bpc','rnd','useBp','mc','mt','rc','rt','stk','stloc','sc2','sc3','sc4'];
 const DEF={};SAVE_IDS.forEach(i=>{const e=$(i);if(e)DEF[i]=e.type==='checkbox'?e.checked:e.value});
 Object.assign(S,{saved:{},pendFs:{},pendLoc:''});
 const qs=(g,f)=>document.querySelector(`[data-g=${g}][data-f=${f}]`);
@@ -474,7 +475,7 @@ async function restoreTree(){const t=(S.saved.trees||{})[ROOT.id];if(!t)return;c
   while(lvl.length){await expandMany(lvl);lvl.forEach(n=>{n.mode='make'});lvl=lvl.flatMap(n=>n.kids||[]).filter(k=>k.rec&&want.has(k.path))}
   const nv=t.nv||{};N.forEach(n=>{const v=nv[n.path];if(v&&n.rec){n.me=v[0];n.ro=v[1];n.ri=v[2]}})}
 function resetProd(){if(!confirm('계산 전 입력(품목·수량·성계, 단계별 ME·Role·Rigs·성계·건물·FW·작업비, 작업 설정)과 생산방식을 모두 초기화하고 결과 화면을 비웁니다.\n판매세·브로커비·재고 설정과 ESI 로그인은 유지됩니다.'))return;
-  ['item','qty','sys','acT','acK','mc','mt','rc','rt','bpc','rnd','jobOn','useBp'].forEach(i=>{$(i).value=DEF[i]});
+  ['item','qty','sys','mc','mt','rc','rt','bpc','rnd','jobOn','useBp'].forEach(i=>{$(i).value=DEF[i]});
   for(const g in G){[['me',G[g][1]],['ro',G[g][2]],['ri',G[g][3]],['sy',''],['fs',''],['fw',''],['cb',''],['tx','']].forEach(([f,v])=>{const e=qs(g,f);if(e)e.value=v});
     const x=S.gs[g];if(x){delete x.cb;delete x.tx;x.fnote='';x.fw=0}}
   S.man={};S.pendFs={};S.saved.trees={};S.saved.ran=false;S.errs.clear();
