@@ -27,8 +27,8 @@ table{border-collapse:collapse;width:100%}td,th{padding:3px 5px;border-bottom:1p
 .bc>.bi:first-child::after{top:50%}.bc>.bi:last-child::after{bottom:50%}.bc>.bi:only-child::after{display:none}
 details{margin:6px 0}summary{cursor:pointer;padding:4px 0}details table{margin-bottom:6px}
 #tree.cmp .e,#tree.cmp .s{display:none}#tree.cmp .bn{width:140px}
-#aclist{position:absolute;left:0;top:100%;min-width:260px;max-width:92vw;z-index:30;max-height:45vh;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:6px;display:none;box-shadow:0 4px 14px rgba(0,0,0,.25)}
-#aclist div{padding:7px 9px;border-bottom:1px solid var(--bd);cursor:pointer;color:var(--fg);font-size:13px}#aclist div:hover,#aclist div.on{background:var(--sf)}
+.aclist{position:fixed;z-index:50;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:6px;display:none;box-shadow:0 4px 14px rgba(0,0,0,.3);max-width:92vw;width:max-content}
+.aclist div{padding:7px 9px;border-bottom:1px solid var(--bd);cursor:pointer;color:var(--fg);font-size:13px}.aclist div:hover,.aclist div.on{background:var(--sf)}
 </style></head><body>
 <h1>EVE 생산 트리 (RAW 문 소재 → Advanced → T2 Material → 컴포넌트 → T2 함선)</h1>
 
@@ -41,7 +41,7 @@ details{margin:6px 0}summary{cursor:pointer;padding:4px 0}details table{margin-b
 
 <div class="box" id="cfg"><h2>기본 설정 <span class="mut">(수량·세율·작업비·ME 등은 바꾸면 바로 반영, 품목은 계산 버튼)</span></h2>
 <div class="g">
-<label style="position:relative">생산 품목 (이름 일부만 입력하면 목록)<input id="item" value="" placeholder="예: Lachesis" autocomplete="off"><div id="aclist"></div><span class="mut" id="acst"></span></label>
+<label style="position:relative">생산 품목 (이름 일부만 입력하면 목록)<input id="item" value="" placeholder="예: Lachesis" autocomplete="off"><span class="mut" id="acst"></span><span style="display:flex;gap:4px"><select id="acT"><option value="">전체 등급</option><option>T1</option><option>T2</option><option>T3</option><option>팩션</option><option>스토리라인</option><option>오피서</option><option>데드스페이스</option><option>어비설</option></select><select id="acK"><option value="">전체 종류</option><option>함선</option><option>캐피탈</option><option>슈퍼캐피탈</option><option>모듈</option><option>리그</option><option>스트럭처</option><option>스트럭처 모듈</option><option>스트럭처 리그</option><option>드론</option><option>파이터</option><option>탄약</option><option>서브시스템</option></select></span></label>
 <label>수량(개)<input id="qty" type="number" value="" min="1" placeholder="수량"></label>
 <label>기본 성계(영문명/ID)<input id="sys" value="" placeholder="예: Isanamo"></label>
 <label>노드 표시 가격<select id="side"><option value="sell">재료 매도가</option><option value="buy">재료 매수가</option></select></label>
@@ -217,30 +217,31 @@ async function resolve(v,kind){
   try{const s=await j(`${ESI}/search/?categories=${kind==='type'?'inventory_type':'solar_system'}&strict=true&search=${encodeURIComponent(v)}`),a=s.inventory_type||s.solar_system;if(a&&a[0])return{id:a[0],name:v}}catch(e){}
   if(kind==='system')try{const id=(await sysMap())[v.toLowerCase()];if(id)return{id,name:v}}catch(e){}
   return null}
-async function sysMap(){try{const c=JSON.parse(localStorage.getItem('sysmap')||'null');if(c)return c}catch(e){}
+async function sysMap(){if(S.sysmap)return S.sysmap;try{const c=JSON.parse(localStorage.getItem('sysmap')||'null');if(c)return c}catch(e){}
   log('성계 이름→ID 목록 만드는 중… (최초 1회)');const ids=await j(ESI+'/universe/systems/'),m={},ch=[];
   for(let i=0;i<ids.length;i+=1000)ch.push(ids.slice(i,i+1000));
   for(const r of await Promise.all(ch.map(c=>post('/universe/names/',c))))for(const n of r)m[n.name.toLowerCase()]=n.id;
   try{localStorage.setItem('sysmap',JSON.stringify(m))}catch(e){}return m}
 
 /* ---------- 레시피: SDE(제조+리액션) 우선, 실패 시 Fuzzwork(제조만일 수 있음) ---------- */
-function ingest(b){if(b&&b.blueprints)b=b.blueprints;const arr=Array.isArray(b)?b:Object.keys(b).map(k=>Object.assign({_k:k},b[k])),m={};
-  for(const x of arr){const a=x.activities||{},bp=+(x.blueprintTypeID||x._key||x._k||x.typeID||0);
+function ingest(b){if(b&&b.blueprints)b=b.blueprints;const arr=Array.isArray(b)?b:Object.keys(b).map(k=>Object.assign({_k:k},b[k])),m={},t2=new Set();
+  for(const x of arr){const a=x.activities||{},bp=+(x.blueprintTypeID||x._key||x._k||x.typeID||0);((a.invention&&a.invention.products)||[]).forEach(p=>t2.add(p.typeID));
     for(const [an,act] of [['manufacturing','1'],['reaction','11']]){const y=a[an];if(!y||!y.materials||!y.products)continue;
       for(const p of y.products)m[p.typeID]={act,out:p.quantity||1,bp,mats:y.materials.map(t=>[t.typeID,t.quantity])}}}
+  for(const k in m)if(t2.has(m[k].bp))m[k].t=1;
   return m}
 function parseBP(t){let d;try{d=JSON.parse(t)}catch(e){d=t.split('\n').filter(l=>l.trim()).map(l=>JSON.parse(l))}return ingest(d)}
 const okSde=m=>Object.keys(m).length>500&&Object.values(m).some(r=>r.act==='11');
-function saveSde(){try{localStorage.setItem('sde2',JSON.stringify(S.sde))}catch(e){}}
+function saveSde(){try{localStorage.setItem('sde3',JSON.stringify(S.sde))}catch(e){}}
 function loadSDE(){return S._sp||(S._sp=loadSDE0().then(ok=>{if(!ok)S._sp=null;return ok}))}
-async function loadSDE0(){if(S.sde)return true;
-  try{const c=JSON.parse(localStorage.getItem('sde2')||'null');if(c&&okSde(c)){S.sde=c;return true}}catch(e){}
+async function loadSDE0(){try{localStorage.removeItem('sde2')}catch(e){}if(S.sde)return true;
+  try{const c=JSON.parse(localStorage.getItem('sde3')||'null');if(c&&okSde(c)){S.sde=c;return true}}catch(e){}
   log('레시피 데이터(SDE) 내려받는 중… (최초 1회)');let le='';
   for(const u of SDE_URLS)try{const r=await fetch(u);if(!r.ok)throw new Error(r.status);const m=parseBP(await r.text());
     if(!okSde(m))throw new Error('리액션 레시피 없음');S.sde=m;saveSde();return true}catch(e){le=e.message}
   S.errs.add('SDE 조회 실패: '+le);return false}
 $('sdeFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const m=parseBP(await f.text());if(!okSde(m))throw new Error('제조·리액션 레시피를 찾지 못함');S.sde=m;saveSde();$('sdeUp').style.display='none';log('레시피 데이터 로드됨 — 계산을 다시 누르세요.');prepNames()}catch(x){log('파일 읽기 실패: '+x.message)}};
-$('clr').onclick=e=>{e.preventDefault();localStorage.removeItem('sde2');localStorage.removeItem('sde1');localStorage.removeItem('names1');S.nlist=null;S.byName=null;S._sp=null;S.sde=null;S.rec={};log('레시피 캐시를 지웠습니다.')};
+$('clr').onclick=e=>{e.preventDefault();localStorage.removeItem('sde3');localStorage.removeItem('sde1');localStorage.removeItem('names1');localStorage.removeItem('meta1');localStorage.removeItem('sde2');S.meta=null;S.nlist=null;S.byName=null;S._sp=null;S.sde=null;S.rec={};log('레시피 캐시를 지웠습니다.')};
 let FQ=0;async function gate(){while(FQ>=5)await new Promise(r=>setTimeout(r,40));FQ++}
 function recipeFW(pid){return S.rec[pid]||(S.rec[pid]=(async()=>{
   let d,err;for(let t=0;t<3;t++){await gate();try{d=await j(FW+pid);err=null;break}catch(e){err=e;await new Promise(r=>setTimeout(r,300*(t+1)))}finally{FQ--}}
@@ -398,36 +399,63 @@ $('th').onclick=()=>{const t=$('tree'),h=t.style.display==='none';t.style.displa
 $('cmpb').onclick=()=>{$('tree').classList.toggle('cmp')};
 /* ---------- 품목 이름 목록 / 자동완성 ---------- */
 async function namesBatch(ids){try{return await post('/universe/names/',ids)}catch(e){if(ids.length<2)return[];const h=ids.length>>1;return(await namesBatch(ids.slice(0,h))).concat(await namesBatch(ids.slice(h)))}}
+const SDE_BASE='https://sde.evetech.net/tranquility/latest/';
+const nmOf=v=>typeof v==='string'?v:(v&&(v.en||Object.values(v)[0]))||'';
+async function streamJsonl(url,onRec){const r=await fetch(url);if(!r.ok)throw new Error(r.status);const ln=l=>{if(l.trim())try{onRec(JSON.parse(l))}catch(e){}};
+  if(!(r.body&&r.body.getReader)){(await r.text()).split('\n').forEach(ln);return}
+  const rd=r.body.getReader(),dec=new TextDecoder();let buf='';for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;while((i=buf.indexOf('\n'))>=0){ln(buf.slice(0,i));buf=buf.slice(i+1)}}ln(buf)}
+const MG={1:'T1',2:'T2',3:'스토리라인',4:'팩션',5:'오피서',6:'데드스페이스',14:'T3',15:'어비설'};
+function classify(n,x,mt){let tech=mt&&MG[mt[0]];if(!tech)tech=(x&&x.t)?'T2':(!S.meta&&/\b(Navy|Fleet|Tribal) Issue\b|\bPolice\b/i.test(n))?'팩션':'T1';
+  let kind='';const gi=mt&&S.meta&&S.meta.gr[mt[1]];
+  if(gi){const[c,g]=gi;kind=c===6?(/^(Titan|Supercarrier)$/i.test(g)?'슈퍼캐피탈':/^(Dreadnought|Carrier|Force Auxiliary|Capital Industrial Ship|Lancer Dreadnought)$/i.test(g)?'캐피탈':'함선'):c===7?(/rig/i.test(g)?'리그':'모듈'):c===66?(/rig/i.test(g)?'스트럭처 리그':'스트럭처 모듈'):c===65?'스트럭처':c===8?'탄약':c===18?'드론':c===87?'파이터':c===32?'서브시스템':g}
+  return{tech,kind}}
+function buildList(){S.nlist=S.names.map(([id,n])=>({id,n,l:n.toLowerCase(),...classify(n,S.sde[id],S.meta&&S.meta.d[id])}));S.byName={};S.nlist.forEach(x=>S.byName[x.l]={id:x.id,n:x.n})}
+async function loadMeta(){const st=$('acst'),base=`자동완성 ${S.nlist.length}개`;
+  try{const need=new Set(Object.keys(S.sde).map(Number)),d={},gids=new Set();st.textContent=base+' · 분류 정보 받는 중… (최초 1회, 용량이 커서 오래 걸릴 수 있음)';
+    await streamJsonl(SDE_BASE+'types.jsonl',r=>{const id=r._key??r.typeID;if(need.has(id)){d[id]=[r.metaGroupID||0,r.groupID||0];gids.add(r.groupID)}});
+    if(!Object.keys(d).length)throw new Error('types 형식이 예상과 다름');const gr={};
+    await streamJsonl(SDE_BASE+'groups.jsonl',r=>{const id=r._key??r.groupID;if(gids.has(id))gr[id]=[r.categoryID,nmOf(r.name)]});
+    S.meta={n:need.size,d,gr};try{localStorage.setItem('meta1',JSON.stringify(S.meta))}catch(e){}buildList();st.textContent=base+' · 분류 정보 포함'}
+  catch(e){st.textContent=base+` · 분류 정보를 받지 못함(T2만 정확, 팩션은 이름으로 추정): ${e.message}`}}
 async function prepNames(){const st=$('acst');
   try{if(!(await loadSDE())){$('sdeUp').style.display='block';throw new Error('레시피 데이터를 받지 못함')}
     let c=null;try{c=JSON.parse(localStorage.getItem('names1')||'null')}catch(e){}
     const ids=Object.keys(S.sde).map(Number);
     if(!c||c.n!==ids.length){const out=[];for(let i=0;i<ids.length;i+=1000){st.textContent=`품목 이름 불러오는 중… ${Math.min(i+1000,ids.length)}/${ids.length}`;out.push(...await namesBatch(ids.slice(i,i+1000)))}
       c={n:ids.length,l:out.map(x=>[x.id,x.name])};try{localStorage.setItem('names1',JSON.stringify(c))}catch(e){}}
-    S.nlist=c.l.map(([id,n])=>({id,n,l:n.toLowerCase()}));S.byName={};S.nlist.forEach(x=>S.byName[x.l]={id:x.id,n:x.n});
-    st.textContent=`자동완성 ${S.nlist.length}개 준비됨 (제작 가능 품목)`}
+    S.names=c.l;let mc=null;try{mc=JSON.parse(localStorage.getItem('meta1')||'null')}catch(e){}S.meta=mc&&mc.n===ids.length?mc:null;buildList();
+    st.textContent=`자동완성 ${S.nlist.length}개`+(S.meta?' · 분류 정보 포함':'');if(!S.meta)loadMeta()}
   catch(e){st.textContent='자동완성 준비 실패: '+e.message}}
-const acBox=$('aclist');let acI=-1,acRes=[],acSkip=false;
+async function prepSys(){try{let c=null;try{c=JSON.parse(localStorage.getItem('sysmap2')||'null')}catch(e){}
+  if(!c){const ids=await j(ESI+'/universe/systems/'),l=[];for(let i=0;i<ids.length;i+=1000)for(const r of await namesBatch(ids.slice(i,i+1000)))l.push([r.id,r.name]);c={l};try{localStorage.setItem('sysmap2',JSON.stringify(c))}catch(e){}}
+  S.syslist=c.l.map(([id,n])=>({id,n,l:n.toLowerCase()}));S.sysmap={};S.syslist.forEach(x=>S.sysmap[x.l]=x.id)}catch(e){}}
+/* ---- 자동완성 (품목·성계 공용) ---- */
 const esc2=t=>t.replace(/&/g,'&amp;').replace(/</g,'&lt;');
 const hl=(n,q)=>{const i=n.toLowerCase().indexOf(q);return i<0?esc2(n):esc2(n.slice(0,i))+'<b>'+esc2(n.slice(i,i+q.length))+'</b>'+esc2(n.slice(i+q.length))};
-function acShow(){const q=$('item').value.trim().toLowerCase();if(!q||/^\d+$/.test(q)){acBox.style.display='none';return}
-  if(!S.nlist){acBox.innerHTML='<div class="mut" style="cursor:default">품목 목록 준비 중…</div>';acBox.style.display='block';return}
-  acRes=S.nlist.filter(x=>x.l.includes(q)).sort((a,b)=>(b.l.startsWith(q)-a.l.startsWith(q))||a.l.length-b.l.length||(a.l<b.l?-1:1));
-  const tot=acRes.length;acI=-1;
-  acBox.innerHTML=acRes.slice(0,300).map((x,i)=>`<div data-i="${i}">${hl(x.n,q)}</div>`).join('')+(tot>300?`<div class="mut" style="cursor:default">… 외 ${tot-300}개 — 더 입력해 좁히세요</div>`:'')||'<div class="mut" style="cursor:default">일치하는 품목 없음</div>';
-  acBox.style.display='block'}
-function acPick(i){$('item').value=acRes[i].n;acBox.style.display='none';acSkip=true;$('item').dispatchEvent(new Event('input',{bubbles:true}))}
-acBox.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i]');if(!d)return;e.preventDefault();acPick(+d.dataset.i)});
-$('item').addEventListener('input',()=>{if(acSkip){acSkip=false;return}acShow()});
-$('item').addEventListener('focus',acShow);
-$('item').addEventListener('keydown',e=>{const k=e.key,open=acBox.style.display==='block';
-  if(k==='Escape')acBox.style.display='none';
-  else if(open&&(k==='ArrowDown'||k==='ArrowUp')){e.preventDefault();const n=Math.min(acRes.length,300);acI=k==='ArrowDown'?Math.min(n-1,acI+1):Math.max(0,acI-1);[...acBox.children].forEach((c,i)=>c.classList.toggle('on',i===acI));const c=acBox.children[acI];if(c)c.scrollIntoView({block:'nearest'})}
-  else if(open&&k==='Enter'&&acI>=0){e.preventDefault();acPick(acI)}});
-document.addEventListener('mousedown',e=>{if(!e.target.closest('#aclist')&&e.target.id!=='item')acBox.style.display='none'});
+function makeAC(inp,getItems,tag){const box=document.createElement('div');box.className='aclist';document.body.appendChild(box);let res=[],idx=-1,skip=false;
+  const place=()=>{const r=inp.getBoundingClientRect();box.style.minWidth=Math.max(r.width,240)+'px';box.style.left=Math.max(4,Math.min(r.left,innerWidth-Math.max(r.width,240)-8))+'px';box.style.top=(r.bottom+2)+'px';box.style.maxHeight=Math.max(140,innerHeight-r.bottom-16)+'px'};
+  const show=()=>{const q=inp.value.trim().toLowerCase();if(!q||/^\d+$/.test(q)){box.style.display='none';return}const items=getItems();place();
+    if(!items){box.innerHTML='<div class="mut" style="cursor:default">목록 준비 중…</div>';box.style.display='block';return}
+    res=items.filter(x=>x.l.includes(q)).sort((a,b)=>(b.l.startsWith(q)-a.l.startsWith(q))||a.l.length-b.l.length||(a.l<b.l?-1:1));idx=-1;const tot=res.length;
+    box.innerHTML=res.slice(0,300).map((x,i)=>`<div data-i="${i}">${hl(x.n,q)}${tag&&tag(x)?` <span class="mut">${tag(x)}</span>`:''}</div>`).join('')+(tot>300?`<div class="mut" style="cursor:default">… 외 ${tot-300}개 — 더 입력해 좁히세요</div>`:'')||'<div class="mut" style="cursor:default">일치하는 항목 없음</div>';
+    box.style.display='block'};
+  const pick=i=>{inp.value=res[i].n;box.style.display='none';skip=true;inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))};
+  box.addEventListener('mousedown',e=>{const d=e.target.closest('[data-i]');if(!d)return;e.preventDefault();pick(+d.dataset.i)});
+  inp.addEventListener('input',()=>{if(skip){skip=false;return}show()});inp.addEventListener('focus',show);
+  inp.addEventListener('keydown',e=>{const k=e.key,open=box.style.display==='block';
+    if(k==='Escape')box.style.display='none';
+    else if(open&&(k==='ArrowDown'||k==='ArrowUp')){e.preventDefault();const n=Math.min(res.length,300);idx=k==='ArrowDown'?Math.min(n-1,idx+1):Math.max(0,idx-1);[...box.children].forEach((c,i)=>c.classList.toggle('on',i===idx));const c=box.children[idx];if(c)c.scrollIntoView({block:'nearest'})}
+    else if(open&&k==='Enter'&&idx>=0){e.preventDefault();pick(idx)}});
+  document.addEventListener('mousedown',e=>{if(e.target!==inp&&!box.contains(e.target))box.style.display='none'});
+  addEventListener('scroll',e=>{if(!box.contains(e.target))box.style.display='none'},true);
+  return{show}}
+const KG={'함선':['함선','캐피탈','슈퍼캐피탈']};
+const acItem=makeAC($('item'),()=>{if(!S.nlist)return null;const t=$('acT').value,k=$('acK').value;return S.nlist.filter(x=>(!t||x.tech===t)&&(!k||(KG[k]||[k]).includes(x.kind)))},x=>[x.tech,x.kind].filter(Boolean).join(' · '));
+$('acT').onchange=$('acK').onchange=()=>acItem.show();
+makeAC($('sys'),()=>S.syslist||null);document.querySelectorAll('[data-f=sy]').forEach(e=>makeAC(e,()=>S.syslist||null));
 
 /* ---------- 저장 / 복원 / 생산 설정 초기화 ---------- */
-const KEY='eveprod1',SAVE_IDS=['item','qty','sys','side','rev','stax','stb','brk','jobOn','bpc','rnd','useBp','mc','mt','rc','rt','stk','stloc','sc2','sc3','sc4'];
+const KEY='eveprod1',SAVE_IDS=['item','qty','sys','side','rev','stax','stb','brk','jobOn','bpc','rnd','useBp','mc','mt','rc','rt','stk','stloc','sc2','sc3','sc4','acT','acK'];
 const DEF={};SAVE_IDS.forEach(i=>{const e=$(i);if(e)DEF[i]=e.type==='checkbox'?e.checked:e.value});
 Object.assign(S,{saved:{},pendFs:{},pendLoc:''});
 const qs=(g,f)=>document.querySelector(`[data-g=${g}][data-f=${f}]`);
@@ -446,7 +474,7 @@ async function restoreTree(){const t=(S.saved.trees||{})[ROOT.id];if(!t)return;c
   while(lvl.length){await expandMany(lvl);lvl.forEach(n=>{n.mode='make'});lvl=lvl.flatMap(n=>n.kids||[]).filter(k=>k.rec&&want.has(k.path))}
   const nv=t.nv||{};N.forEach(n=>{const v=nv[n.path];if(v&&n.rec){n.me=v[0];n.ro=v[1];n.ri=v[2]}})}
 function resetProd(){if(!confirm('계산 전 입력(품목·수량·성계, 단계별 ME·Role·Rigs·성계·건물·FW·작업비, 작업 설정)과 생산방식을 모두 초기화하고 결과 화면을 비웁니다.\n판매세·브로커비·재고 설정과 ESI 로그인은 유지됩니다.'))return;
-  ['item','qty','sys','mc','mt','rc','rt','bpc','rnd','jobOn','useBp'].forEach(i=>{$(i).value=DEF[i]});
+  ['item','qty','sys','acT','acK','mc','mt','rc','rt','bpc','rnd','jobOn','useBp'].forEach(i=>{$(i).value=DEF[i]});
   for(const g in G){[['me',G[g][1]],['ro',G[g][2]],['ri',G[g][3]],['sy',''],['fs',''],['fw',''],['cb',''],['tx','']].forEach(([f,v])=>{const e=qs(g,f);if(e)e.value=v});
     const x=S.gs[g];if(x){delete x.cb;delete x.tx;x.fnote='';x.fw=0}}
   S.man={};S.pendFs={};S.saved.trees={};S.saved.ran=false;S.errs.clear();
@@ -454,7 +482,7 @@ function resetProd(){if(!confirm('계산 전 입력(품목·수량·성계, 단�
   (async()=>{for(const g in G)await setGs(g);saveState()})()}
 $('go').onclick=run;$('rp').onclick=resetProd;
 $('logout').onclick=()=>{localStorage.removeItem('tok');location.reload()};
-restoreState();prepNames();
+restoreState();prepNames();prepSys();
 document.addEventListener('input',sv);document.addEventListener('change',sv);addEventListener('beforeunload',saveState);
 (async()=>{try{if(/[?&](code|error)=/.test(location.search))await finishLogin();else await autoLogin()}catch(e){}
   try{for(const g in G)await setGs(g)}catch(e){}
