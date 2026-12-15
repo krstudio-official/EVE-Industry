@@ -12,7 +12,8 @@ label{display:flex;flex-direction:column;font-size:12px;color:var(--mut);gap:2px
 input,select,button{font:inherit;padding:5px;border:1px solid var(--bd);border-radius:6px;background:var(--bg);color:var(--fg);max-width:100%}
 button{background:var(--ac);color:#fff;border:0;cursor:pointer;padding:6px 14px}
 table{border-collapse:collapse;width:100%}td,th{padding:3px 5px;border-bottom:1px solid var(--bd);text-align:right}td:first-child,th:first-child{text-align:left}
-#dt input{width:64px}.mut{color:var(--mut);font-size:12px}
+#dt{width:max-content;min-width:100%;font-size:12px}#dt td,#dt th{padding:2px 3px;white-space:nowrap}#dt td:first-child,#dt th:first-child{position:sticky;left:0;background:var(--sf);z-index:1;padding-right:6px;font-weight:600}
+#dt input{width:50px;padding:3px 4px}#dt input[data-f=sy]{width:84px}#dt select{max-width:150px!important;padding:3px;font-size:12px}#dt td:last-child{white-space:normal;min-width:200px;text-align:left}.mut{color:var(--mut);font-size:12px}
 #tree{overflow-x:auto;padding:4px 0 12px}
 .bi{display:flex;align-items:center;position:relative;padding:5px 0;width:max-content}
 .bn{flex:none;width:178px;box-sizing:border-box;border:1px solid var(--bd);border-left:5px solid var(--ac);border-radius:8px;background:var(--sf);padding:6px;font-size:12px;display:flex;flex-direction:column;gap:3px}
@@ -43,7 +44,7 @@ details{margin:6px 0}summary{cursor:pointer;padding:4px 0}details table{margin-b
 <div class="g">
 <label style="position:relative">생산 품목 — 이름·등급·종류 일부 입력 (예: t2 dread, 팩션 hurricane)<input id="item" value="" placeholder="예: Lachesis" autocomplete="off"><span class="mut" id="acst"></span><span class="mut" id="acrec"></span></label>
 <label>수량(개)<input id="qty" type="number" value="" min="1" placeholder="수량"></label>
-<label>기본 성계(영문명/ID)<input id="sys" value="" placeholder="예: Isanamo"></label>
+<label>기본 성계(영문명/ID)<input id="sys" value="" placeholder="비우면 Perimeter"></label>
 <label>노드 표시 가격<select id="side"><option value="sell">재료 매도가</option><option value="buy">재료 매수가</option></select></label>
 <label>판매세 기본 %<input id="stb" type="number" step="0.01" value="7.5"></label>
 <label>판매세 % (로그인 시 자동)<input id="stax" type="number" step="0.01" value="3.6"></label>
@@ -90,7 +91,7 @@ const FAC={500001:'칼다리',500002:'민마타',500003:'아마르',500004:'갈�
 async function loadIdx(){if(S.idx)return;const m={};for(const x of await j(ESI+'/industry/systems/')){m[x.solar_system_id]={};for(const c of x.cost_indices)m[x.solar_system_id][c.activity]=c.cost_index}S.idx=m}
 async function loadFW(){if(S.fwm)return;S.fwm={};try{for(const x of await j(ESI+'/fw/systems/'))S.fwm[x.solar_system_id]=x}catch(e){}}
 const bon=(g,gs,k,d)=>{const m=(S.man[g]||{})[k];return m!==undefined?m:gs[k]!==undefined?gs[k]:d};
-async function setGs(g){const nm=document.querySelector(`[data-g=${g}][data-f=sy]`).value.trim()||$('sys').value.trim(),el=$('gi'+g);
+async function setGs(g){const nm=document.querySelector(`[data-g=${g}][data-f=sy]`).value.trim()||$('sys').value.trim()||'Perimeter',el=$('gi'+g);
   if(!nm){S.gs[g]={ix:{},fw:dv(g,'fw')};if(el)el.textContent='';const gx=$('gs'+g);if(gx)gx.textContent='';return}
   try{await loadIdx();await loadFW()}catch(e){if(el)el.textContent='지수 조회 실패: '+e.message;return}
   const r=S.sc[nm.toLowerCase()]||(S.sc[nm.toLowerCase()]=await resolve(nm,'system'));
@@ -386,8 +387,7 @@ async function run(){try{
   if(!ok)S.errs.add('SDE 레시피를 불러오지 못해 Fuzzwork로 대체했습니다. 리액션 단계가 비면 위의 파일 선택으로 blueprints.json을 올려 주세요.');
   log('품목/성계 확인 중…');
   if(!$('item').value.trim())return log('생산 품목을 입력하세요.');
-  const noSys=Object.keys(G).some(g=>!qs(g,'sy').value.trim());if(noSys&&!$('sys').value.trim())return log('기본 성계를 입력하세요. (또는 단계별 표에 성계를 모두 입력)');
-  const it=await resolve($('item').value.trim(),'type');if(!it)return log('품목을 찾지 못했습니다. 영문 정확명 또는 type ID를 입력하세요.');
+    const it=await resolve($('item').value.trim(),'type');if(!it)return log('품목을 찾지 못했습니다. 영문 정확명 또는 type ID를 입력하세요.');
   if($('sys').value.trim()&&!(await resolve($('sys').value.trim(),'system')))return log('기본 성계를 찾지 못했습니다. 영문명 또는 ID를 입력하세요.');
   if(!S.adj){log('조정가 로딩…');S.adj={};for(const p of await j(ESI+'/markets/prices/'))S.adj[p.type_id]=p.adjusted_price||0}
   if(!S.idx){log('비용 지수 로딩…');S.idx={};for(const s of await j(ESI+'/industry/systems/')){S.idx[s.solar_system_id]={};for(const c of s.cost_indices)S.idx[s.solar_system_id][c.activity]=c.cost_index}}
@@ -466,14 +466,14 @@ const acItem=makeAC($('item'),()=>S.nlist||null,x=>[x.tech,x.kind].filter(Boolea
 $('item').addEventListener('input',()=>{const h=S.byName&&S.byName[$('item').value.trim().toLowerCase()],x=h&&S.nlist.find(y=>y.id===h.id);applyLayout(layoutKey(x),x);$('acrec').textContent=x?`인식됨: ${x.n} — ${[x.tech,x.kind].filter(Boolean).join(' · ')}`:''});
 makeAC($('sys'),()=>S.syslist||null);document.querySelectorAll('[data-f=sy]').forEach(e=>makeAC(e,()=>S.syslist||null));
 
-const LABS={all:{b:'1차 리액션',a:'2차 리액션',c:'컴포넌트 생산',h:'T1 함선 생산',t:'최종 조립'},
-  t2sub:{b:'1차 리액션',a:'2차 리액션',c:'T2 컴포넌트 생산',h:'T1 서브캐피탈 생산',t:'T2 조립'},
-  t2cap:{b:'1차 리액션',a:'2차 리액션',c:'캐피탈 컴포넌트 생산',h:'T1 캐피탈 생산',t:'T2 캐피탈 조립'},
-  t1cap:{b:'1차 리액션',a:'2차 리액션',c:'캐피탈 컴포넌트 생산',t:'캐피탈 생산'},
-  t1sub:{t:'함선 생산'},single:{t:'생산'}};
+const LABS={all:{b:'1차 리액션',a:'2차 리액션',c:'컴포넌트',h:'T1 함선',t:'최종 조립'},
+  t2sub:{b:'1차 리액션',a:'2차 리액션',c:'T2 컴포넌트',h:'T1 서브캐피탈',t:'T2 조립'},
+  t2cap:{b:'1차 리액션',a:'2차 리액션',c:'캐피탈 컴포넌트',h:'T1 캐피탈',t:'T2 캐피탈 조립'},
+  t1cap:{b:'1차 리액션',a:'2차 리액션',c:'캐피탈 컴포넌트',t:'캐피탈'},
+  t1sub:{t:'함선'},single:{t:'이 품목'}};
 function layoutKey(x){if(!x||!x.kind)return 'all';const ship=x.kind==='함선',cap=x.kind==='캐피탈'||x.kind==='슈퍼캐피탈';
   if(ship||cap){if(x.tech==='T2')return cap?'t2cap':'t2sub';return cap?'t1cap':'t1sub'}return 'single'}
-function applyLayout(key,x){S.lay=key;const lab=Object.assign({},LABS[key]);if(x&&x.kind==='슈퍼캐피탈'&&lab.t)lab.t='슈퍼캐피탈 생산';S.lab=lab;
+function applyLayout(key,x){S.lay=key;const lab=Object.assign({},LABS[key]);if(x&&x.kind==='슈퍼캐피탈'&&lab.t)lab.t='슈퍼캐피탈';S.lab=lab;
   for(const g in G){const tr=$('gr'+g),td=$('gl'+g);if(tr)tr.style.display=lab[g]?'':'none';if(td&&lab[g])td.textContent=lab[g]}}
 function layoutFromInput(){const h=S.byName&&S.byName[$('item').value.trim().toLowerCase()],x=h&&S.nlist&&S.nlist.find(y=>y.id===h.id);applyLayout(layoutKey(x),x);return x}
 function buildList(){buildList0();S.kindById={};S.nlist.forEach(x=>{S.kindById[x.id]=x.kind});layoutFromInput()}
